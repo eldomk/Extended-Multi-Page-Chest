@@ -1,0 +1,37 @@
+{
+  "parent": "empc:first_multi_page",
+  "display": {
+    "icon": {
+      "item": "empc:netherite_multi_page_chest"
+    },
+    "title": {
+      "translate": "advancement.empc.really_big_chest.title"
+    },
+    "description": {
+      "translate": "advancement.empc.really_big_chest.desc"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "has_chest": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "empc:netherite_multi_page_chest"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_chest"
+    ]
+  ]
+}

@@ -1,6 +1,15 @@
 {
-  "creativetab.empc_tab": "Extended Multi Page Chests",
+  "block.empc.multi_page_core_chest": "マルチページ コア チェスト",
+  "block.empc.iron_multi_page_chest": "鉄 マルチページ チェスト",
+  "block.empc.gold_multi_page_chest": "金 マルチページ チェスト",
   "block.empc.diamond_multi_page_chest": "ダイヤモンド マルチページ チェスト",
+  "block.empc.netherite_multi_page_chest": "ネザライト マルチページ チェスト",
+  "creativetab.empc_tab": "Extended Multi Page Chests",
+
+  "advancement.empc.first_step.title": "マルチページへの第一歩",
+  "advancement.empc.first_step.desc": "マルチページ コア チェストをクラフトする",
   "advancement.empc.first_multi_page.title": "初めてのマルチページ",
-  "advancement.empc.first_multi_page.desc": "ダイヤモンド マルチページ チェストをクラフトする"
+  "advancement.empc.first_multi_page.desc": "鉄 マルチページ チェストをクラフトする",
+  "advancement.empc.really_big_chest.title": "まじででかいチェスト",
+  "advancement.empc.really_big_chest.desc": "ネザライト マルチページ チェストをクラフトする"
 }

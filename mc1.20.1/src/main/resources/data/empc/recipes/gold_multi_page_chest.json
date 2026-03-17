@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "BBB",
+    "C C",
+    "BBB"
+  ],
+  "key": {
+    "B": { "item": "minecraft:gold_block" },
+    "C": { "item": "empc:iron_multi_page_chest" }
+  },
+  "result": {
+    "item": "empc:gold_multi_page_chest",
+    "count": 1
+  }
+}

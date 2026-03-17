@@ -1,7 +1,8 @@
 {
+  "parent": "empc:first_step",
   "display": {
     "icon": {
-      "item": "empc:diamond_multi_page_chest"
+      "item": "empc:iron_multi_page_chest"
     },
     "title": {
       "translate": "advancement.empc.first_multi_page.title"
@@ -12,8 +13,7 @@
     "frame": "task",
     "show_toast": true,
     "announce_to_chat": true,
-    "hidden": false,
-    "background": "minecraft:textures/gui/advancements/backgrounds/stone.png"
+    "hidden": false
   },
   "criteria": {
     "has_chest": {
@@ -22,7 +22,7 @@
         "items": [
           {
             "items": [
-              "empc:diamond_multi_page_chest"
+              "empc:iron_multi_page_chest"
             ]
           }
         ]

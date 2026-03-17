@@ -1,7 +1,7 @@
 package com.white.empc.menu;
 
 import com.white.empc.EmpcMod;
-import com.white.empc.block.entity.EmpcEntity;
+import com.white.empc.block.entity.AbstractEmpcEntity;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -9,72 +9,117 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
-import net.minecraftforge.items.SlotItemHandler;
 
 public class EmpcMenu extends AbstractContainerMenu {
-    public final EmpcEntity blockEntity;
+    private final AbstractEmpcEntity blockEntity;
+    private final Inventory playerInventory;
     private int currentPage = 0;
-    private static final int SLOTS_PER_PAGE = 117; // 13 * 9
-    private static final int TOTAL_PAGES = 5;
 
-    public EmpcMenu(int containerId, Inventory playerInventory, FriendlyByteBuf extraData) {
-        this(containerId, playerInventory, playerInventory.player.level().getBlockEntity(extraData.readBlockPos()));
+    public EmpcMenu(int id, Inventory playerInventory, FriendlyByteBuf extraData) {
+        this(id, playerInventory, (AbstractEmpcEntity) playerInventory.player.level().getBlockEntity(extraData.readBlockPos()));
     }
 
-    public EmpcMenu(int containerId, Inventory playerInventory, BlockEntity entity) {
-        super(EmpcMod.EMPC_MENU.get(), containerId);
-        this.blockEntity = (EmpcEntity) entity;
-        this.blockEntity.startOpen(playerInventory.player);
-        this.blockEntity.getCapability(ForgeCapabilities.ITEM_HANDLER).ifPresent(handler -> {
-            for (int page = 0; page < TOTAL_PAGES; page++) {
-                for (int row = 0; row < 9; row++) { // 縦9行
-                    for (int col = 0; col < 13; col++) { // 横13列
-                        int index = (page * SLOTS_PER_PAGE) + (row * 13) + col;
-                        int x = 11 + col * 18; // 左端の余白11
-                        int y = 18 + row * 18;
-                        final int slotPage = page;
+    public EmpcMenu(int id, Inventory playerInventory, AbstractEmpcEntity entity) {
+        super(EmpcMod.EMPC_MENU.get(), id);
+        this.blockEntity = entity;
+        this.playerInventory = playerInventory;
 
-                        this.addSlot(new SlotItemHandler(handler, index, x, y) {
-                            @Override
-                            public boolean isActive() {
-                                return EmpcMenu.this.currentPage == slotPage;
-                            }
-                        });
-                    }
-                }
+        this.blockEntity.startOpen(playerInventory.player); // 開閉音を鳴らす
+
+        // ★修正：チェストの仮想スロット開始座標を元に戻す (x:11, y:18)
+        int startX = 11;
+        int startY = 18;
+        int slotIndex = 0;
+
+        // 常に1ページ分（117個）の仮想スロットを配置
+        for (int row = 0; row < AbstractEmpcEntity.GUI_ROWS; row++) {
+            for (int col = 0; col < AbstractEmpcEntity.GUI_COLS; col++) {
+                int x = startX + col * 18;
+                int y = startY + row * 18;
+                this.addSlot(new PagedSlot(this.blockEntity, this, slotIndex, x, y));
+                slotIndex++;
             }
-        });
+        }
 
-        // プレイヤーのインベントリは13マスの「中央（横9マス）」に配置するためのX座標オフセット
-        int playerInvX = 47; 
-        int playerInvY = 194; // ★ 188 から 194 に変更 (+6)
+        // ★修正：プレイヤーのインベントリの座標を元に戻す (x:47, y:194 / y:252)
+        int playerInvX = 47;
+        int playerInvY = 194;
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
                 this.addSlot(new Slot(playerInventory, col + row * 9 + 9, playerInvX + col * 18, playerInvY + row * 18));
             }
         }
-
-        int hotbarY = 252; // ★ 246 から 252 に変更 (+6)
+        int hotbarY = 252;
         for (int col = 0; col < 9; col++) {
             this.addSlot(new Slot(playerInventory, col, playerInvX + col * 18, hotbarY));
         }
     }
 
-    public void changePage(int newPage) {
-        if (newPage >= 0 && newPage < TOTAL_PAGES) {
-            this.currentPage = newPage;
+    public class PagedSlot extends Slot {
+        private final AbstractEmpcEntity entity;
+        private final EmpcMenu menu;
+        private final int virtualIndex;
+
+        public PagedSlot(AbstractEmpcEntity entity, EmpcMenu menu, int virtualIndex, int x, int y) {
+            super(entity, virtualIndex, x, y);
+            this.entity = entity;
+            this.menu = menu;
+            this.virtualIndex = virtualIndex;
+        }
+
+        private int getRealIndex() {
+            return entity.getSlotIndexFor(virtualIndex, menu.getCurrentPage());
+        }
+
+        @Override
+        public ItemStack getItem() {
+            return entity.getItemHandler().getStackInSlot(getRealIndex());
+        }
+
+        @Override
+        public void set(ItemStack stack) {
+            entity.getItemHandler().setStackInSlot(getRealIndex(), stack);
+            this.setChanged();
+        }
+
+        @Override
+        public void setChanged() {
+            entity.setChanged();
+        }
+
+        @Override
+        public int getMaxStackSize() {
+            return entity.getItemHandler().getSlotLimit(getRealIndex());
+        }
+
+        @Override
+        public ItemStack remove(int amount) {
+            return entity.getItemHandler().extractItem(getRealIndex(), amount, false);
+        }
+
+        @Override
+        public boolean mayPlace(ItemStack stack) {
+            return entity.getItemHandler().isItemValid(getRealIndex(), stack);
         }
     }
 
     public int getCurrentPage() {
-        return this.currentPage;
+        return currentPage;
+    }
+
+    public void changePage(int page) {
+        if (page >= 0 && page < blockEntity.getMaxPages()) {
+            this.currentPage = page;
+        }
+    }
+
+    public AbstractEmpcEntity getBlockEntity() {
+        return blockEntity;
     }
 
     @Override
     public boolean stillValid(Player player) {
-        return stillValid(ContainerLevelAccess.create(blockEntity.getLevel(), blockEntity.getBlockPos()), player, EmpcMod.EMPC_BLOCK.get());
+        return stillValid(ContainerLevelAccess.create(blockEntity.getLevel(), blockEntity.getBlockPos()), player, blockEntity.getBlockState().getBlock());
     }
 
     @Override
@@ -82,18 +127,17 @@ public class EmpcMenu extends AbstractContainerMenu {
         ItemStack itemstack = ItemStack.EMPTY;
         Slot slot = this.slots.get(index);
 
-        if (slot != null && slot.hasItem() && slot.isActive()) {
+        if (slot != null && slot.hasItem()) {
             ItemStack itemstack1 = slot.getItem();
             itemstack = itemstack1.copy();
+            int containerSlots = AbstractEmpcEntity.SLOTS_PER_PAGE;
 
-            if (index < 585) { // 270 から 585 に修正
-                if (!this.moveItemStackTo(itemstack1, 585, this.slots.size(), true)) {
+            if (index < containerSlots) {
+                if (!this.moveItemStackTo(itemstack1, containerSlots, this.slots.size(), true)) {
                     return ItemStack.EMPTY;
                 }
             } else {
-                int startIndex = currentPage * SLOTS_PER_PAGE;
-                int endIndex = startIndex + SLOTS_PER_PAGE;
-                if (!this.moveItemStackTo(itemstack1, startIndex, endIndex, false)) {
+                if (!this.moveItemStackTo(itemstack1, 0, containerSlots, false)) {
                     return ItemStack.EMPTY;
                 }
             }
@@ -110,9 +154,7 @@ public class EmpcMenu extends AbstractContainerMenu {
     @Override
     public void removed(Player player) {
         super.removed(player);
-
         if (!player.level().isClientSide()) {
-            // 【修正2】Playerを渡すように変更
             blockEntity.stopOpen(player);
         }
     }

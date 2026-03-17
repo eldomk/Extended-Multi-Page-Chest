@@ -8,32 +8,27 @@ import net.minecraftforge.network.NetworkEvent;
 import java.util.function.Supplier;
 
 public class PageChangePacket {
-    private final int newPage;
+    private final int page;
 
-    // 送信する側がパケットを作るとき
-    public PageChangePacket(int newPage) {
-        this.newPage = newPage;
+    public PageChangePacket(int page) {
+        this.page = page;
     }
 
-    // 受け取った側がデータを読み解くとき
     public PageChangePacket(FriendlyByteBuf buf) {
-        this.newPage = buf.readInt();
+        this.page = buf.readInt();
     }
 
-    // データをバイト列にして送信するとき
     public void toBytes(FriendlyByteBuf buf) {
-        buf.writeInt(this.newPage);
+        buf.writeInt(this.page);
     }
 
-    // サーバーがパケットを受け取ったときの処理
     public boolean handle(Supplier<NetworkEvent.Context> supplier) {
         NetworkEvent.Context context = supplier.get();
         context.enqueueWork(() -> {
-            // 誰が送ってきたか（どのプレイヤーか）を取得
             ServerPlayer player = context.getSender();
-            // そのプレイヤーが開いている画面がEmpcMenuなら、ページを切り替える
             if (player != null && player.containerMenu instanceof EmpcMenu menu) {
-                menu.changePage(this.newPage);
+                // サーバー側でページ切り替えを実行
+                menu.changePage(this.page);
             }
         });
         return true;

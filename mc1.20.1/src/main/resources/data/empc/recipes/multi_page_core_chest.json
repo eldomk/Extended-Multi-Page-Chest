@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "CC",
+    "CC"
+  ],
+  "key": {
+    "C": {
+      "item": "minecraft:chest"
+    }
+  },
+  "result": {
+    "item": "empc:multi_page_core_chest",
+    "count": 1
+  }
+}

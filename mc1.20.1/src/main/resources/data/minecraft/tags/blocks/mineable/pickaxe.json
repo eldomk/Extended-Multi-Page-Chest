@@ -1,6 +1,9 @@
 {
   "replace": false,
   "values": [
-    "empc:diamond_multi_page_chest"
+    "empc:iron_multi_page_chest",
+    "empc:gold_multi_page_chest",
+    "empc:diamond_multi_page_chest",
+    "empc:netherite_multi_page_chest"
   ]
 }

@@ -1,6 +1,15 @@
 {
-  "creativetab.empc_tab": "Extended Multi Page Chests",
+  "block.empc.multi_page_core_chest": "Multi Page Core Chest",
+  "block.empc.iron_multi_page_chest": "Iron Multi Page Chest",
+  "block.empc.gold_multi_page_chest": "Gold Multi Page Chest",
   "block.empc.diamond_multi_page_chest": "Diamond Multi Page Chest",
+  "block.empc.netherite_multi_page_chest": "Netherite Multi Page Chest",
+  "creativetab.empc_tab": "Extended Multi Page Chests",
+
+  "advancement.empc.first_step.title": "First Step to Multi Page",
+  "advancement.empc.first_step.desc": "Craft a Multi Page Core Chest",
   "advancement.empc.first_multi_page.title": "First Multi Page",
-  "advancement.empc.first_multi_page.desc": "Craft a Diamond Multi Page Chest"
+  "advancement.empc.first_multi_page.desc": "Craft an Iron Multi Page Chest",
+  "advancement.empc.really_big_chest.title": "Really Big Chest",
+  "advancement.empc.really_big_chest.desc": "Craft a Netherite Multi Page Chest"
 }
