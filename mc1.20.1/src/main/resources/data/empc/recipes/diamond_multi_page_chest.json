@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "DCD",
+    "C C",
+    "DCD"
+  ],
+  "key": {
+    "D": { "item": "minecraft:diamond_block" },
+    "C": { "item": "minecraft:chest" }
+  },
+  "result": {
+    "item": "empc:diamond_multi_page_chest",
+    "count": 1
+  }
+}
