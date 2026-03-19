@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "empc:block/emerald_multi_page_chest" },
+    "facing=south": { "model": "empc:block/emerald_multi_page_chest", "y": 90 },
+    "facing=east":  { "model": "empc:block/emerald_multi_page_chest", "y": 180 },
+    "facing=west":  { "model": "empc:block/emerald_multi_page_chest", "y": 270 }
+  }
+}

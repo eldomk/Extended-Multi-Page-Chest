@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "minecraft:block/white_concrete",
+    "up": "empc:block/chest_controller_top",
+    "down": "empc:block/chest_controller_bottom",
+    "north": "empc:block/chest_controller_front",
+    "south": "empc:block/chest_controller_back",
+    "east": "empc:block/chest_controller_side",
+    "west": "empc:block/chest_controller_side"
+  }
+}

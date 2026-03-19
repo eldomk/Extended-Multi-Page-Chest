@@ -8,6 +8,7 @@ import com.white.empc.block.entity.CoreChestEntity;
 import com.white.empc.block.entity.IronChestEntity;
 import com.white.empc.block.entity.GoldChestEntity;
 import com.white.empc.block.entity.DiamondChestEntity;
+import com.white.empc.block.entity.EmeraldChestEntity;
 import com.white.empc.block.entity.NetheriteChestEntity;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
@@ -28,11 +29,12 @@ public class EmpcChestRenderer<T extends AbstractEmpcEntity> implements BlockEnt
     private final ModelPart bottom;
     private final ModelPart lock;
 
-    // 5種類のテクスチャを用意
+    // テクスチャを用意
     private static final ResourceLocation CORE_TEXTURE = new ResourceLocation(EmpcMod.MODID, "textures/model/core_chest.png");
     private static final ResourceLocation IRON_TEXTURE = new ResourceLocation(EmpcMod.MODID, "textures/model/iron_chest.png");
     private static final ResourceLocation GOLD_TEXTURE = new ResourceLocation(EmpcMod.MODID, "textures/model/gold_chest.png");
     private static final ResourceLocation DIAMOND_TEXTURE = new ResourceLocation(EmpcMod.MODID, "textures/model/diamond_chest.png");
+    private static final ResourceLocation EMERALD_TEXTURE = new ResourceLocation(EmpcMod.MODID, "textures/model/emerald_chest.png");
     private static final ResourceLocation NETHERITE_TEXTURE = new ResourceLocation(EmpcMod.MODID, "textures/model/netherite_chest.png");
 
     public EmpcChestRenderer(BlockEntityRendererProvider.Context context) {
@@ -77,6 +79,8 @@ public class EmpcChestRenderer<T extends AbstractEmpcEntity> implements BlockEnt
             texture = GOLD_TEXTURE;
         } else if (entity instanceof DiamondChestEntity) {
             texture = DIAMOND_TEXTURE;
+        } else if (entity instanceof EmeraldChestEntity) {
+            texture = EMERALD_TEXTURE;
         } else {
             texture = NETHERITE_TEXTURE;
         }

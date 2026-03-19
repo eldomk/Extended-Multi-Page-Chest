@@ -20,5 +20,6 @@ public class EmpcNetwork {
         int id = 0;
         // 先ほど作ったお手紙（PageChangePacket）の取り扱いを開始
         CHANNEL.registerMessage(id++, PageChangePacket.class, PageChangePacket::toBytes, PageChangePacket::new, PageChangePacket::handle);
+        CHANNEL.registerMessage(id++, ToggleLinkCardModePacket.class, ToggleLinkCardModePacket::toBytes, ToggleLinkCardModePacket::new, ToggleLinkCardModePacket::handle);
     }
 }

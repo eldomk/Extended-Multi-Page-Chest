@@ -20,17 +20,16 @@ public class EmpcScreen extends AbstractContainerScreen<EmpcMenu> {
     public EmpcScreen(EmpcMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
         this.entity = menu.getBlockEntity();
-
-        this.imageWidth = 256;
-        this.imageHeight = 276;
+        this.imageWidth = 256; 
+        this.imageHeight = 276; 
         this.inventoryLabelY = 183;
-        this.inventoryLabelX = 47;
+        this.inventoryLabelX = 47; 
     }
 
     @Override
     protected void init() {
         super.init();
-        // 最大ページが1より大きい（コアチェスト以外）場合のみボタンを配置
+
         if (entity.getMaxPages() > 1) {
             this.addRenderableWidget(Button.builder(Component.literal("<"), button -> {
                 int prevPage = this.menu.getCurrentPage() - 1;
@@ -44,6 +43,7 @@ public class EmpcScreen extends AbstractContainerScreen<EmpcMenu> {
 
             this.addRenderableWidget(Button.builder(Component.literal(">"), button -> {
                 int nextPage = this.menu.getCurrentPage() + 1;
+                // ★修正：5ではなく、各チェストの最大ページ数まで進めるようにする
                 if (nextPage < entity.getMaxPages()) {
                     EmpcNetwork.CHANNEL.sendToServer(new PageChangePacket(nextPage));
                     this.menu.changePage(nextPage);
@@ -60,7 +60,6 @@ public class EmpcScreen extends AbstractContainerScreen<EmpcMenu> {
         super.render(guiGraphics, mouseX, mouseY, partialTick);
         this.renderTooltip(guiGraphics, mouseX, mouseY);
 
-        // 最大ページが1より大きい場合のみページ数を描画
         if (entity.getMaxPages() > 1) {
             String pageText = (this.menu.getCurrentPage() + 1) + " / " + entity.getMaxPages();
             int textWidth = this.font.width(pageText);

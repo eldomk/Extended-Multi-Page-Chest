@@ -7,6 +7,7 @@ import com.white.empc.block.entity.CoreChestEntity;
 import com.white.empc.block.entity.IronChestEntity;
 import com.white.empc.block.entity.GoldChestEntity;
 import com.white.empc.block.entity.DiamondChestEntity;
+import com.white.empc.block.entity.EmeraldChestEntity;
 import com.white.empc.block.entity.NetheriteChestEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
@@ -20,6 +21,7 @@ public class EmpcItemRenderer extends BlockEntityWithoutLevelRenderer {
     private final IronChestEntity ironEntity;
     private final GoldChestEntity goldEntity;
     private final DiamondChestEntity diamondEntity;
+    private final EmeraldChestEntity emeraldEntity;
     private final NetheriteChestEntity netheriteEntity;
 
     public EmpcItemRenderer() {
@@ -29,6 +31,7 @@ public class EmpcItemRenderer extends BlockEntityWithoutLevelRenderer {
         this.ironEntity = new IronChestEntity(BlockPos.ZERO, EmpcMod.IRON_CHEST_BLOCK.get().defaultBlockState());
         this.goldEntity = new GoldChestEntity(BlockPos.ZERO, EmpcMod.GOLD_CHEST_BLOCK.get().defaultBlockState());
         this.diamondEntity = new DiamondChestEntity(BlockPos.ZERO, EmpcMod.DIAMOND_CHEST_BLOCK.get().defaultBlockState());
+        this.emeraldEntity = new EmeraldChestEntity(BlockPos.ZERO, EmpcMod.EMERALD_CHEST_BLOCK.get().defaultBlockState());
         this.netheriteEntity = new NetheriteChestEntity(BlockPos.ZERO, EmpcMod.NETHERITE_CHEST_BLOCK.get().defaultBlockState());
     }
 
@@ -42,13 +45,15 @@ public class EmpcItemRenderer extends BlockEntityWithoutLevelRenderer {
         AbstractEmpcEntity entityToRender = diamondEntity;
 
         if (stack.getItem() == EmpcMod.CORE_CHEST_ITEM.get()) {
-            entityToRender = coreEntity;
+        entityToRender = coreEntity;
         } else if (stack.getItem() == EmpcMod.IRON_CHEST_ITEM.get()) {
             entityToRender = ironEntity;
         } else if (stack.getItem() == EmpcMod.GOLD_CHEST_ITEM.get()) {
             entityToRender = goldEntity;
         } else if (stack.getItem() == EmpcMod.DIAMOND_CHEST_ITEM.get()) {
             entityToRender = diamondEntity;
+        } else if (stack.getItem() == EmpcMod.EMERALD_CHEST_ITEM.get()) { // ★ここに追加
+            entityToRender = emeraldEntity;
         } else if (stack.getItem() == EmpcMod.NETHERITE_CHEST_ITEM.get()) {
             entityToRender = netheriteEntity;
         }

@@ -2,12 +2,13 @@
   "type": "minecraft:crafting_shaped",
   "pattern": [
     "BBB",
-    "C C",
+    "CDC",
     "BBB"
   ],
   "key": {
     "B": { "item": "minecraft:iron_block" },
-    "C": { "item": "empc:multi_page_core_chest" }
+    "C": { "item": "empc:multi_page_core_chest" },
+    "D": { "item": "minecraft:gold_block" }
   },
   "result": {
     "item": "empc:iron_multi_page_chest",

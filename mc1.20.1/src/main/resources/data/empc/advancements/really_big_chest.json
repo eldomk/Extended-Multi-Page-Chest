@@ -1,5 +1,5 @@
 {
-  "parent": "empc:first_multi_page",
+  "parent": "empc:emerald_multi_page",
   "display": {
     "icon": {
       "item": "empc:netherite_multi_page_chest"

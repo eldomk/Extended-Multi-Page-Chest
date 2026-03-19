@@ -19,6 +19,7 @@ out/
 # gradle
 build/
 .gradle/
+gradlew
 
 # forge run directories
 run/

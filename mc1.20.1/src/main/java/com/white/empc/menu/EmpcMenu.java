@@ -3,6 +3,7 @@ package com.white.empc.menu;
 import com.white.empc.EmpcMod;
 import com.white.empc.block.entity.AbstractEmpcEntity;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -24,14 +25,13 @@ public class EmpcMenu extends AbstractContainerMenu {
         this.blockEntity = entity;
         this.playerInventory = playerInventory;
 
-        this.blockEntity.startOpen(playerInventory.player); // 開閉音を鳴らす
+        this.blockEntity.startOpen(playerInventory.player);
 
-        // ★修正：チェストの仮想スロット開始座標を元に戻す (x:11, y:18)
         int startX = 11;
         int startY = 18;
         int slotIndex = 0;
 
-        // 常に1ページ分（117個）の仮想スロットを配置
+        // ★常に1ページ分（117個）の仮想スロットだけを配置する
         for (int row = 0; row < AbstractEmpcEntity.GUI_ROWS; row++) {
             for (int col = 0; col < AbstractEmpcEntity.GUI_COLS; col++) {
                 int x = startX + col * 18;
@@ -41,7 +41,6 @@ public class EmpcMenu extends AbstractContainerMenu {
             }
         }
 
-        // ★修正：プレイヤーのインベントリの座標を元に戻す (x:47, y:194 / y:252)
         int playerInvX = 47;
         int playerInvY = 194;
         for (int row = 0; row < 3; row++) {
@@ -49,19 +48,21 @@ public class EmpcMenu extends AbstractContainerMenu {
                 this.addSlot(new Slot(playerInventory, col + row * 9 + 9, playerInvX + col * 18, playerInvY + row * 18));
             }
         }
+
         int hotbarY = 252;
         for (int col = 0; col < 9; col++) {
             this.addSlot(new Slot(playerInventory, col, playerInvX + col * 18, hotbarY));
         }
     }
 
+    // ★ページに応じて中身をすり替える天才的なスロット
     public class PagedSlot extends Slot {
         private final AbstractEmpcEntity entity;
         private final EmpcMenu menu;
         private final int virtualIndex;
 
         public PagedSlot(AbstractEmpcEntity entity, EmpcMenu menu, int virtualIndex, int x, int y) {
-            super(entity, virtualIndex, x, y);
+            super(new SimpleContainer(1), 0, x, y);
             this.entity = entity;
             this.menu = menu;
             this.virtualIndex = virtualIndex;

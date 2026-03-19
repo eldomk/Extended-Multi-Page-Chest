@@ -1,0 +1,37 @@
+{
+  "parent": "empc:link_card",
+  "display": {
+    "icon": {
+      "item": "empc:chest_controller"
+    },
+    "title": {
+      "translate": "advancement.empc.chest_controller.title"
+    },
+    "description": {
+      "translate": "advancement.empc.chest_controller.desc"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "has_controller": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "empc:chest_controller"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_controller"
+    ]
+  ]
+}

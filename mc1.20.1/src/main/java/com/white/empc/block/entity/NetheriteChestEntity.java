@@ -15,7 +15,7 @@ public class NetheriteChestEntity extends AbstractEmpcEntity {
 
     @Override
     public int getMaxPages() {
-        return 16;
+        return 32;
     }
 
     @Override
