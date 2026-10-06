@@ -8,6 +8,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
@@ -15,6 +16,8 @@ public class EmpcMenu extends AbstractContainerMenu {
     private final AbstractEmpcEntity blockEntity;
     private final Inventory playerInventory;
     private int currentPage = 0;
+    private int usedSlotCount;
+    private int totalSlotCount;
 
     public EmpcMenu(int id, Inventory playerInventory, FriendlyByteBuf extraData) {
         this(id, playerInventory, (AbstractEmpcEntity) playerInventory.player.level().getBlockEntity(extraData.readBlockPos()));
@@ -24,8 +27,33 @@ public class EmpcMenu extends AbstractContainerMenu {
         super(EmpcMod.EMPC_MENU.get(), id);
         this.blockEntity = entity;
         this.playerInventory = playerInventory;
+        this.usedSlotCount = this.blockEntity.getUsedSlotCount();
+        this.totalSlotCount = this.blockEntity.getTotalSlotCount();
 
         this.blockEntity.startOpen(playerInventory.player);
+
+        this.addDataSlot(new DataSlot() {
+            @Override
+            public int get() {
+                return blockEntity.getUsedSlotCount();
+            }
+
+            @Override
+            public void set(int value) {
+                usedSlotCount = value;
+            }
+        });
+        this.addDataSlot(new DataSlot() {
+            @Override
+            public int get() {
+                return blockEntity.getTotalSlotCount();
+            }
+
+            @Override
+            public void set(int value) {
+                totalSlotCount = value;
+            }
+        });
 
         int startX = 11;
         int startY = 18;
@@ -118,6 +146,24 @@ public class EmpcMenu extends AbstractContainerMenu {
         return blockEntity;
     }
 
+    public int getUsedSlotCount() {
+        return usedSlotCount;
+    }
+
+    public int getTotalSlotCount() {
+        return totalSlotCount;
+    }
+
+    public int getEmptySlotCount() {
+        return Math.max(0, totalSlotCount - usedSlotCount);
+    }
+
+    public int getUsagePercent() {
+        if (totalSlotCount <= 0) {
+            return 0;
+        }
+        return (usedSlotCount * 100) / totalSlotCount;
+    }
     @Override
     public boolean stillValid(Player player) {
         return stillValid(ContainerLevelAccess.create(blockEntity.getLevel(), blockEntity.getBlockPos()), player, blockEntity.getBlockState().getBlock());

@@ -13,6 +13,8 @@ public final class ChestLinkCardDataHelper {
 
     public static final String CONTROLLER_POS_TAG = "ControllerPos";
     public static final String CONTROLLER_DIMENSION_TAG = "ControllerDimension";
+    public static final String REMOVE_MODE_TAG = "RemoveMode";
+    public static final String LINK_STORAGE_MODE_TAG = "LinkStorageMode";
 
     private ChestLinkCardDataHelper() {
     }
@@ -70,5 +72,28 @@ public final class ChestLinkCardDataHelper {
             stack.setTag(null);
         }
         return true;
+    }
+
+    public static boolean isRemoveMode(ItemStack stack) {
+        CompoundTag tag = stack.getTag();
+        return tag != null && tag.getBoolean(REMOVE_MODE_TAG);
+    }
+
+    public static void setRemoveMode(ItemStack stack, boolean removeMode) {
+        CompoundTag tag = stack.getOrCreateTag();
+        tag.putBoolean(REMOVE_MODE_TAG, removeMode);
+    }
+
+    public static ChestLinkStorageMode getStorageMode(ItemStack stack) {
+        CompoundTag tag = stack.getTag();
+        if (tag == null || !tag.contains(LINK_STORAGE_MODE_TAG)) {
+            return ChestLinkStorageMode.STORAGE;
+        }
+        return ChestLinkStorageMode.fromSerializedName(tag.getString(LINK_STORAGE_MODE_TAG));
+    }
+
+    public static void setStorageMode(ItemStack stack, ChestLinkStorageMode storageMode) {
+        CompoundTag tag = stack.getOrCreateTag();
+        tag.putString(LINK_STORAGE_MODE_TAG, storageMode.getSerializedName());
     }
 }

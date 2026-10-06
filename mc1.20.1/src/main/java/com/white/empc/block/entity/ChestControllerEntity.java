@@ -1,6 +1,7 @@
 package com.white.empc.block.entity;
 
 import com.white.empc.EmpcMod;
+import com.white.empc.item.ChestLinkStorageMode;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -18,21 +19,24 @@ import net.minecraft.world.phys.AABB;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import net.minecraftforge.common.util.LazyOptional;
+import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.items.IItemHandlerModifiable;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public class ChestControllerEntity extends BlockEntity {
 
     public enum LinkResult {
         ADDED,
+        MODE_UPDATED,
         ALREADY_LINKED,
         LIMIT_REACHED,
         INVALID_TARGET
@@ -40,13 +44,29 @@ public class ChestControllerEntity extends BlockEntity {
 
     public static final int MAX_LINKS = 16;
     public static final int LINK_RANGE = 10;
+    private static final int MIRROR_REFRESH_SLOTS_PER_TICK = 1024;
+    private static final String LINKED_CHESTS_TAG = "LinkedChests";
+    private static final String LINKED_CHEST_MODES_TAG = "LinkedChestModes";
+    private static final String LINKED_CHEST_POS_TAG = "Pos";
+    private static final String LINKED_CHEST_MODE_TAG = "Mode";
 
     // ここに入るのは「正規化済みの代表座標」だけ
     private final Set<BlockPos> linkedChests = new LinkedHashSet<>();
+    private final Map<BlockPos, ChestLinkStorageMode> linkedChestModes = new HashMap<>();
 
     // 常に現在の有効リンク先を参照する動的 handler
     private final ControllerItemHandler controllerHandler = new ControllerItemHandler();
     private final LazyOptional<IItemHandlerModifiable> combinedHandler = LazyOptional.of(() -> controllerHandler);
+    private boolean cacheDirty = true;
+    private final List<IItemHandler> cachedHandlers = new ArrayList<>();
+    private final List<Integer> cachedHandlerBaseSlots = new ArrayList<>();
+    private final List<Integer> cachedHandlerSlotCounts = new ArrayList<>();
+    private final List<ChestLinkStorageMode> cachedHandlerModes = new ArrayList<>();
+    private final List<ItemStack> cachedSlotStacks = new ArrayList<>();
+    private final List<VirtualSlot> cachedVirtualSlots = new ArrayList<>();
+    private int cachedTotalSlots = 0;
+    private int mirrorRefreshHandlerIndex = 0;
+    private int mirrorRefreshLocalSlot = 0;
 
     public ChestControllerEntity(BlockPos pos, BlockState state) {
         super(EmpcMod.CHEST_CONTROLLER_BE.get(), pos, state);
@@ -54,6 +74,14 @@ public class ChestControllerEntity extends BlockEntity {
 
     public Set<BlockPos> getLinkedChests() {
         return this.linkedChests;
+    }
+
+    public ChestLinkStorageMode getLinkedChestMode(BlockPos chestPos) {
+        BlockPos equivalent = findEquivalentLinkedPos(chestPos);
+        if (equivalent != null) {
+            return getStoredLinkMode(equivalent);
+        }
+        return ChestLinkStorageMode.STORAGE;
     }
 
     public static AABB getLinkRangeBox(BlockPos controllerPos) {
@@ -97,14 +125,23 @@ public class ChestControllerEntity extends BlockEntity {
         return new AABB(chestPos).minmax(new AABB(otherHalfPos));
     }
 
-    public LinkResult addLinkedChest(BlockPos chestPos) {
+    public LinkResult addLinkedChest(BlockPos chestPos, ChestLinkStorageMode storageMode) {
         if (this.level == null) return LinkResult.INVALID_TARGET;
 
         BlockPos normalized = normalizeForLink(chestPos);
         if (normalized == null) return LinkResult.INVALID_TARGET;
 
-        if (containsEquivalentLink(normalized)) {
-            return LinkResult.ALREADY_LINKED;
+        BlockPos equivalent = findEquivalentLinkedPos(normalized);
+        if (equivalent != null) {
+            if (getStoredLinkMode(equivalent) == storageMode) {
+                return LinkResult.ALREADY_LINKED;
+            }
+
+            linkedChestModes.put(equivalent, storageMode);
+            markCacheDirty();
+            setChanged();
+            syncData();
+            return LinkResult.MODE_UPDATED;
         }
 
         if (linkedChests.size() >= MAX_LINKS) {
@@ -112,6 +149,8 @@ public class ChestControllerEntity extends BlockEntity {
         }
 
         linkedChests.add(normalized);
+        linkedChestModes.put(normalized, storageMode);
+        markCacheDirty();
         setChanged();
         syncData();
         return LinkResult.ADDED;
@@ -122,6 +161,8 @@ public class ChestControllerEntity extends BlockEntity {
 
         BlockPos normalized = normalizeForRemoval(chestPos);
         if (normalized != null && linkedChests.remove(normalized)) {
+            linkedChestModes.remove(normalized);
+            markCacheDirty();
             setChanged();
             syncData();
             return true;
@@ -129,6 +170,8 @@ public class ChestControllerEntity extends BlockEntity {
 
         BlockPos equivalent = findEquivalentLinkedPos(chestPos);
         if (equivalent != null && linkedChests.remove(equivalent)) {
+            linkedChestModes.remove(equivalent);
+            markCacheDirty();
             setChanged();
             syncData();
             return true;
@@ -150,13 +193,16 @@ public class ChestControllerEntity extends BlockEntity {
 
     public void tick() {
         if (this.level == null || this.level.isClientSide) return;
-        if (this.level.getGameTime() % 20L != 0L) return;
-
-        boolean changed = cleanupAndNormalizeLinks();
-        if (changed) {
-            setChanged();
-            syncData();
+        if (this.level.getGameTime() % 20L == 0L) {
+            boolean changed = cleanupAndNormalizeLinks();
+            if (changed) {
+                setChanged();
+                syncData();
+            }
         }
+
+        rebuildCacheIfDirty();
+        refreshMirrorSlice(MIRROR_REFRESH_SLOTS_PER_TICK);
     }
 
     private boolean cleanupAndNormalizeLinks() {
@@ -164,6 +210,7 @@ public class ChestControllerEntity extends BlockEntity {
 
         boolean changed = false;
         Set<BlockPos> rebuilt = new LinkedHashSet<>();
+        Map<BlockPos, ChestLinkStorageMode> rebuiltModes = new HashMap<>();
 
         for (BlockPos storedPos : linkedChests) {
             BlockPos resolved = resolveLiveRepresentative(storedPos);
@@ -172,6 +219,7 @@ public class ChestControllerEntity extends BlockEntity {
                 continue;
             }
 
+            ChestLinkStorageMode mode = getStoredLinkMode(storedPos);
             if (!storedPos.equals(resolved)) {
                 changed = true;
             }
@@ -179,12 +227,22 @@ public class ChestControllerEntity extends BlockEntity {
             if (!rebuilt.add(resolved)) {
                 // 古いデータや二重登録を統一
                 changed = true;
+                continue;
             }
+
+            rebuiltModes.put(resolved, mode);
         }
 
         if (changed) {
             linkedChests.clear();
             linkedChests.addAll(rebuilt);
+            linkedChestModes.clear();
+            linkedChestModes.putAll(rebuiltModes);
+            markCacheDirty();
+        } else if (linkedChestModes.size() != linkedChests.size()) {
+            linkedChestModes.clear();
+            linkedChestModes.putAll(rebuiltModes);
+            markCacheDirty();
         }
 
         return changed;
@@ -218,6 +276,10 @@ public class ChestControllerEntity extends BlockEntity {
         }
 
         return null;
+    }
+
+    private ChestLinkStorageMode getStoredLinkMode(BlockPos pos) {
+        return linkedChestModes.getOrDefault(pos, ChestLinkStorageMode.STORAGE);
     }
 
     /**
@@ -386,18 +448,33 @@ public class ChestControllerEntity extends BlockEntity {
         return a.getZ() < b.getZ();
     }
 
-    private List<IItemHandlerModifiable> getLiveHandlers() {
-        List<IItemHandlerModifiable> handlers = new ArrayList<>();
-        if (this.level == null) return handlers;
+    private void markCacheDirty() {
+        cacheDirty = true;
+        mirrorRefreshHandlerIndex = 0;
+        mirrorRefreshLocalSlot = 0;
+    }
 
-        boolean changed = cleanupAndNormalizeLinks();
+    private void rebuildCacheIfDirty() {
+        if (!cacheDirty) {
+            return;
+        }
+        if (this.level == null) {
+            return;
+        }
 
-        IdentityHashMap<IItemHandlerModifiable, Boolean> seen = new IdentityHashMap<>();
+        cacheDirty = false;
+        cachedHandlers.clear();
+        cachedHandlerBaseSlots.clear();
+        cachedHandlerSlotCounts.clear();
+        cachedHandlerModes.clear();
+        cachedSlotStacks.clear();
+        cachedVirtualSlots.clear();
+        cachedTotalSlots = 0;
+        IdentityHashMap<IItemHandler, Boolean> seen = new IdentityHashMap<>();
 
         for (BlockPos storedPos : linkedChests) {
             BlockPos resolved = resolveLiveRepresentative(storedPos);
             if (resolved == null) {
-                changed = true;
                 continue;
             }
 
@@ -407,69 +484,266 @@ public class ChestControllerEntity extends BlockEntity {
 
             BlockEntity be = this.level.getBlockEntity(resolved);
             if (be == null) {
-                changed = true;
                 continue;
             }
 
+            ChestLinkStorageMode mode = getStoredLinkMode(storedPos);
             be.getCapability(ForgeCapabilities.ITEM_HANDLER).ifPresent(handler -> {
-                if (handler instanceof IItemHandlerModifiable modifiable) {
-                    if (!seen.containsKey(modifiable)) {
-                        seen.put(modifiable, Boolean.TRUE);
-                        handlers.add(modifiable);
+                if (!seen.containsKey(handler)) {
+                    seen.put(handler, Boolean.TRUE);
+                    cachedHandlerBaseSlots.add(cachedTotalSlots);
+                    cachedHandlers.add(handler);
+                    int slotCount = handler.getSlots();
+                    cachedHandlerSlotCounts.add(slotCount);
+                    cachedHandlerModes.add(mode);
+                    for (int localSlot = 0; localSlot < slotCount; localSlot++) {
+                        ItemStack stack = handler.getStackInSlot(localSlot).copy();
+                        cachedSlotStacks.add(stack);
+                        if (mode.allowsExtraction() && !stack.isEmpty()) {
+                            cachedVirtualSlots.add(VirtualSlot.real(handlerIndexOfLast(), localSlot));
+                        }
                     }
+                    if (mode.allowsInsertion()) {
+                        cachedVirtualSlots.add(VirtualSlot.insertProxy(handlerIndexOfLast()));
+                    }
+                    cachedTotalSlots += slotCount;
                 }
             });
         }
+    }
 
-        if (changed) {
-            setChanged();
-            syncData();
+    private void refreshMirrorSlice(int budgetSlots) {
+        if (budgetSlots <= 0) {
+            return;
         }
 
-        return handlers;
+        rebuildCacheIfDirty();
+        if (cacheDirty || cachedHandlers.isEmpty()) {
+            return;
+        }
+
+        int remaining = budgetSlots;
+        while (remaining > 0 && !cachedHandlers.isEmpty()) {
+            if (mirrorRefreshHandlerIndex >= cachedHandlers.size()) {
+                mirrorRefreshHandlerIndex = 0;
+                mirrorRefreshLocalSlot = 0;
+            }
+
+            IItemHandler handler = cachedHandlers.get(mirrorRefreshHandlerIndex);
+            int expectedSlotCount = cachedHandlerSlotCounts.get(mirrorRefreshHandlerIndex);
+            int actualSlotCount = handler.getSlots();
+            if (actualSlotCount != expectedSlotCount) {
+                markCacheDirty();
+                return;
+            }
+
+            int baseSlot = cachedHandlerBaseSlots.get(mirrorRefreshHandlerIndex);
+            while (remaining > 0 && mirrorRefreshLocalSlot < expectedSlotCount) {
+                int globalSlot = baseSlot + mirrorRefreshLocalSlot;
+                boolean wasEmpty = cachedSlotStacks.get(globalSlot).isEmpty();
+                ItemStack refreshedStack = handler.getStackInSlot(mirrorRefreshLocalSlot);
+                updateCachedSlot(globalSlot, refreshedStack);
+                if (wasEmpty != refreshedStack.isEmpty()) {
+                    markCacheDirty();
+                    return;
+                }
+                mirrorRefreshLocalSlot++;
+                remaining--;
+            }
+
+            if (mirrorRefreshLocalSlot >= expectedSlotCount) {
+                mirrorRefreshHandlerIndex++;
+                mirrorRefreshLocalSlot = 0;
+                if (mirrorRefreshHandlerIndex >= cachedHandlers.size()) {
+                    mirrorRefreshHandlerIndex = 0;
+                    break;
+                }
+            }
+        }
+    }
+
+    private void refreshHandlerMirror(int handlerIndex) {
+        rebuildCacheIfDirty();
+        if (cacheDirty || handlerIndex < 0 || handlerIndex >= cachedHandlers.size()) {
+            return;
+        }
+
+        IItemHandler handler = cachedHandlers.get(handlerIndex);
+        int expectedSlotCount = cachedHandlerSlotCounts.get(handlerIndex);
+        int actualSlotCount = handler.getSlots();
+        if (actualSlotCount != expectedSlotCount) {
+            markCacheDirty();
+            return;
+        }
+
+        int baseSlot = cachedHandlerBaseSlots.get(handlerIndex);
+        for (int localSlot = 0; localSlot < expectedSlotCount; localSlot++) {
+            updateCachedSlot(baseSlot + localSlot, handler.getStackInSlot(localSlot));
+        }
+    }
+
+    private void updateCachedSlot(int globalSlot, ItemStack stack) {
+        if (globalSlot < 0 || globalSlot >= cachedSlotStacks.size()) {
+            return;
+        }
+        cachedSlotStacks.set(globalSlot, stack.isEmpty() ? ItemStack.EMPTY : stack.copy());
+    }
+
+    private void refreshSingleSlot(int handlerIndex, int localSlot) {
+        rebuildCacheIfDirty();
+        if (cacheDirty || handlerIndex < 0 || handlerIndex >= cachedHandlers.size()) {
+            return;
+        }
+
+        int expectedSlotCount = cachedHandlerSlotCounts.get(handlerIndex);
+        if (localSlot < 0 || localSlot >= expectedSlotCount) {
+            return;
+        }
+
+        IItemHandler handler = cachedHandlers.get(handlerIndex);
+        if (handler.getSlots() != expectedSlotCount) {
+            markCacheDirty();
+            return;
+        }
+
+        int globalSlot = cachedHandlerBaseSlots.get(handlerIndex) + localSlot;
+        boolean wasEmpty = cachedSlotStacks.get(globalSlot).isEmpty();
+        ItemStack refreshedStack = handler.getStackInSlot(localSlot);
+        updateCachedSlot(globalSlot, refreshedStack);
+        if (wasEmpty != refreshedStack.isEmpty()) {
+            markCacheDirty();
+        }
+    }
+
+    private int handlerIndexOfLast() {
+        return cachedHandlers.size() - 1;
+    }
+
+    private ChestLinkStorageMode getHandlerMode(int handlerIndex) {
+        if (handlerIndex < 0 || handlerIndex >= cachedHandlerModes.size()) {
+            return ChestLinkStorageMode.STORAGE;
+        }
+        return cachedHandlerModes.get(handlerIndex);
     }
 
     private static final class SlotRef {
-        private final IItemHandlerModifiable handler;
+        private final int handlerIndex;
         private final int localSlot;
+        private final boolean insertProxy;
 
-        private SlotRef(IItemHandlerModifiable handler, int localSlot) {
-            this.handler = handler;
+        private SlotRef(int handlerIndex, int localSlot, boolean insertProxy) {
+            this.handlerIndex = handlerIndex;
             this.localSlot = localSlot;
+            this.insertProxy = insertProxy;
+        }
+    }
+
+    private record VirtualSlot(int handlerIndex, int localSlot, boolean insertProxy) {
+        private static VirtualSlot real(int handlerIndex, int localSlot) {
+            return new VirtualSlot(handlerIndex, localSlot, false);
+        }
+
+        private static VirtualSlot insertProxy(int handlerIndex) {
+            return new VirtualSlot(handlerIndex, -1, true);
         }
     }
 
     private @Nullable SlotRef resolveSlot(int slot) {
         if (slot < 0) return null;
+        rebuildCacheIfDirty();
+        if (slot >= cachedVirtualSlots.size()) {
+            return null;
+        }
+        VirtualSlot virtualSlot = cachedVirtualSlots.get(slot);
+        return new SlotRef(virtualSlot.handlerIndex(), virtualSlot.localSlot(), virtualSlot.insertProxy());
+    }
 
-        List<IItemHandlerModifiable> handlers = getLiveHandlers();
-        int cursor = slot;
+    private @Nullable IItemHandler getResolvedHandler(int handlerIndex) {
+        rebuildCacheIfDirty();
+        if (handlerIndex < 0 || handlerIndex >= cachedHandlers.size()) {
+            return null;
+        }
+        return cachedHandlers.get(handlerIndex);
+    }
 
-        for (IItemHandlerModifiable handler : handlers) {
-            int slots = handler.getSlots();
-            if (cursor < slots) {
-                return new SlotRef(handler, cursor);
-            }
-            cursor -= slots;
+    private int toGlobalSlot(int handlerIndex, int localSlot) {
+        if (handlerIndex < 0 || handlerIndex >= cachedHandlerBaseSlots.size()) {
+            return -1;
+        }
+        return cachedHandlerBaseSlots.get(handlerIndex) + localSlot;
+    }
+
+    private @NotNull ItemStack insertIntoHandler(int handlerIndex, @NotNull ItemStack stack, boolean simulate) {
+        if (stack.isEmpty()) {
+            return ItemStack.EMPTY;
+        }
+        if (!getHandlerMode(handlerIndex).allowsInsertion()) {
+            return stack;
         }
 
-        return null;
+        IItemHandler handler = getResolvedHandler(handlerIndex);
+        if (handler == null) {
+            return stack;
+        }
+
+        int slotCount = cachedHandlerSlotCounts.get(handlerIndex);
+        ItemStack remainder = stack;
+        for (int localSlot = 0; localSlot < slotCount && !remainder.isEmpty(); localSlot++) {
+            int beforeCount = remainder.getCount();
+            remainder = handler.insertItem(localSlot, remainder, simulate);
+            if (!simulate && remainder.getCount() != beforeCount) {
+                refreshSingleSlot(handlerIndex, localSlot);
+            }
+        }
+
+        return remainder;
+    }
+
+    private boolean canInsertIntoHandler(int handlerIndex, @NotNull ItemStack stack) {
+        if (stack.isEmpty()) {
+            return false;
+        }
+        if (!getHandlerMode(handlerIndex).allowsInsertion()) {
+            return false;
+        }
+
+        IItemHandler handler = getResolvedHandler(handlerIndex);
+        if (handler == null) {
+            return false;
+        }
+
+        int slotCount = cachedHandlerSlotCounts.get(handlerIndex);
+        for (int localSlot = 0; localSlot < slotCount; localSlot++) {
+            if (!handler.isItemValid(localSlot, stack)) {
+                continue;
+            }
+            ItemStack remainder = handler.insertItem(localSlot, stack, true);
+            if (remainder.getCount() < stack.getCount()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private class ControllerItemHandler implements IItemHandlerModifiable {
         @Override
         public int getSlots() {
-            int total = 0;
-            for (IItemHandlerModifiable handler : getLiveHandlers()) {
-                total += handler.getSlots();
-            }
-            return total;
+            rebuildCacheIfDirty();
+            return cachedVirtualSlots.size();
         }
 
         @Override
         public @NotNull ItemStack getStackInSlot(int slot) {
             SlotRef ref = resolveSlot(slot);
-            return ref == null ? ItemStack.EMPTY : ref.handler.getStackInSlot(ref.localSlot);
+            if (ref == null || ref.insertProxy) {
+                return ItemStack.EMPTY;
+            }
+            int globalSlot = toGlobalSlot(ref.handlerIndex, ref.localSlot);
+            if (globalSlot < 0 || globalSlot >= cachedSlotStacks.size()) {
+                return ItemStack.EMPTY;
+            }
+            return cachedSlotStacks.get(globalSlot);
         }
 
         @Override
@@ -477,7 +751,27 @@ public class ChestControllerEntity extends BlockEntity {
             if (stack.isEmpty()) return ItemStack.EMPTY;
 
             SlotRef ref = resolveSlot(slot);
-            return ref == null ? stack : ref.handler.insertItem(ref.localSlot, stack, simulate);
+            if (ref == null) {
+                return stack;
+            }
+
+            if (ref.insertProxy) {
+                return insertIntoHandler(ref.handlerIndex, stack, simulate);
+            }
+
+            IItemHandler handler = getResolvedHandler(ref.handlerIndex);
+            if (handler == null) {
+                return stack;
+            }
+            if (!getHandlerMode(ref.handlerIndex).allowsInsertion()) {
+                return stack;
+            }
+
+            ItemStack remainder = handler.insertItem(ref.localSlot, stack, simulate);
+            if (!simulate) {
+                refreshSingleSlot(ref.handlerIndex, ref.localSlot);
+            }
+            return remainder;
         }
 
         @Override
@@ -485,26 +779,67 @@ public class ChestControllerEntity extends BlockEntity {
             if (amount <= 0) return ItemStack.EMPTY;
 
             SlotRef ref = resolveSlot(slot);
-            return ref == null ? ItemStack.EMPTY : ref.handler.extractItem(ref.localSlot, amount, simulate);
+            if (ref == null || ref.insertProxy) {
+                return ItemStack.EMPTY;
+            }
+            if (!getHandlerMode(ref.handlerIndex).allowsExtraction()) {
+                return ItemStack.EMPTY;
+            }
+
+            IItemHandler handler = getResolvedHandler(ref.handlerIndex);
+            if (handler == null) {
+                return ItemStack.EMPTY;
+            }
+
+            ItemStack extracted = handler.extractItem(ref.localSlot, amount, simulate);
+            if (!simulate) {
+                refreshSingleSlot(ref.handlerIndex, ref.localSlot);
+            }
+            return extracted;
         }
 
         @Override
         public int getSlotLimit(int slot) {
             SlotRef ref = resolveSlot(slot);
-            return ref == null ? 0 : ref.handler.getSlotLimit(ref.localSlot);
+            if (ref == null) {
+                return 0;
+            }
+            if (ref.insertProxy) {
+                return 64;
+            }
+
+            IItemHandler handler = getResolvedHandler(ref.handlerIndex);
+            return handler == null ? 0 : handler.getSlotLimit(ref.localSlot);
         }
 
         @Override
         public boolean isItemValid(int slot, @NotNull ItemStack stack) {
             SlotRef ref = resolveSlot(slot);
-            return ref != null && ref.handler.isItemValid(ref.localSlot, stack);
+            if (ref == null) {
+                return false;
+            }
+            if (ref.insertProxy) {
+                return canInsertIntoHandler(ref.handlerIndex, stack);
+            }
+            if (!getHandlerMode(ref.handlerIndex).allowsInsertion()) {
+                return false;
+            }
+
+            IItemHandler handler = getResolvedHandler(ref.handlerIndex);
+            return handler != null && handler.isItemValid(ref.localSlot, stack);
         }
 
         @Override
         public void setStackInSlot(int slot, @NotNull ItemStack stack) {
             SlotRef ref = resolveSlot(slot);
-            if (ref != null) {
-                ref.handler.setStackInSlot(ref.localSlot, stack);
+            if (ref == null || ref.insertProxy || getHandlerMode(ref.handlerIndex) != ChestLinkStorageMode.STORAGE) {
+                return;
+            }
+
+            IItemHandler handler = getResolvedHandler(ref.handlerIndex);
+            if (handler instanceof IItemHandlerModifiable modifiable) {
+                modifiable.setStackInSlot(ref.localSlot, stack);
+                refreshSingleSlot(ref.handlerIndex, ref.localSlot);
             }
         }
     }
@@ -532,21 +867,54 @@ public class ChestControllerEntity extends BlockEntity {
         for (BlockPos pos : linkedChests) {
             list.add(NbtUtils.writeBlockPos(pos));
         }
-        tag.put("LinkedChests", list);
+        tag.put(LINKED_CHESTS_TAG, list);
+
+        ListTag modeList = new ListTag();
+        for (BlockPos pos : linkedChests) {
+            CompoundTag entry = new CompoundTag();
+            entry.put(LINKED_CHEST_POS_TAG, NbtUtils.writeBlockPos(pos));
+            entry.putString(LINKED_CHEST_MODE_TAG, getStoredLinkMode(pos).getSerializedName());
+            modeList.add(entry);
+        }
+        tag.put(LINKED_CHEST_MODES_TAG, modeList);
     }
 
     @Override
     public void load(CompoundTag tag) {
         super.load(tag);
         linkedChests.clear();
+        linkedChestModes.clear();
 
-        if (tag.contains("LinkedChests", Tag.TAG_LIST)) {
-            ListTag list = tag.getList("LinkedChests", Tag.TAG_COMPOUND);
+        if (tag.contains(LINKED_CHESTS_TAG, Tag.TAG_LIST)) {
+            ListTag list = tag.getList(LINKED_CHESTS_TAG, Tag.TAG_COMPOUND);
             for (int i = 0; i < list.size(); i++) {
-                linkedChests.add(NbtUtils.readBlockPos(list.getCompound(i)));
+                BlockPos pos = NbtUtils.readBlockPos(list.getCompound(i));
+                linkedChests.add(pos);
+                linkedChestModes.put(pos, ChestLinkStorageMode.STORAGE);
             }
         }
 
+        if (tag.contains(LINKED_CHEST_MODES_TAG, Tag.TAG_LIST)) {
+            ListTag modeList = tag.getList(LINKED_CHEST_MODES_TAG, Tag.TAG_COMPOUND);
+            for (int i = 0; i < modeList.size(); i++) {
+                CompoundTag entry = modeList.getCompound(i);
+                if (!entry.contains(LINKED_CHEST_POS_TAG, Tag.TAG_COMPOUND)) {
+                    continue;
+                }
+
+                BlockPos pos = NbtUtils.readBlockPos(entry.getCompound(LINKED_CHEST_POS_TAG));
+                if (!linkedChests.contains(pos)) {
+                    continue;
+                }
+
+                linkedChestModes.put(
+                        pos,
+                        ChestLinkStorageMode.fromSerializedName(entry.getString(LINKED_CHEST_MODE_TAG))
+                );
+            }
+        }
+
+        markCacheDirty();
         cleanupAndNormalizeLinks();
     }
 

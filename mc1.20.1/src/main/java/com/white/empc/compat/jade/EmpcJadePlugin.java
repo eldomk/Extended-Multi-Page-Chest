@@ -1,9 +1,12 @@
 package com.white.empc.compat.jade;
 
 import com.white.empc.EmpcMod;
+import com.white.empc.block.AbstractEmpcBlock;
 import com.white.empc.block.ChestControllerBlock;
+import com.white.empc.block.entity.AbstractEmpcEntity;
 import com.white.empc.block.entity.ChestControllerEntity;
 import com.white.empc.block.entity.ChestControllerInfoHelper;
+import com.white.empc.block.entity.EmpcStorageInfoHelper;
 import net.minecraft.resources.ResourceLocation;
 import snownee.jade.api.BlockAccessor;
 import snownee.jade.api.IBlockComponentProvider;
@@ -19,6 +22,7 @@ public class EmpcJadePlugin implements IWailaPlugin {
     @Override
     public void registerClient(IWailaClientRegistration registration) {
         registration.registerBlockComponent(ChestControllerComponentProvider.INSTANCE, ChestControllerBlock.class);
+        registration.registerBlockComponent(MultiPageChestComponentProvider.INSTANCE, AbstractEmpcBlock.class);
     }
 
     public enum ChestControllerComponentProvider implements IBlockComponentProvider {
@@ -34,6 +38,29 @@ public class EmpcJadePlugin implements IWailaPlugin {
 
             tooltip.add(ChestControllerInfoHelper.controllerPosComponent(controller.getBlockPos()));
             tooltip.add(ChestControllerInfoHelper.linkedCountComponent(controller.getLinkedChests().size()));
+        }
+
+        @Override
+        public ResourceLocation getUid() {
+            return UID;
+        }
+    }
+
+    public enum MultiPageChestComponentProvider implements IBlockComponentProvider {
+        INSTANCE;
+
+        private static final ResourceLocation UID = new ResourceLocation(EmpcMod.MODID, "storage_info");
+
+        @Override
+        public void appendTooltip(ITooltip tooltip, BlockAccessor accessor, IPluginConfig config) {
+            if (!(accessor.getBlockEntity() instanceof AbstractEmpcEntity chest)) {
+                return;
+            }
+
+            tooltip.add(EmpcStorageInfoHelper.usageComponent(chest));
+            tooltip.add(EmpcStorageInfoHelper.usedSlotsComponent(chest));
+            tooltip.add(EmpcStorageInfoHelper.emptySlotsComponent(chest));
+            tooltip.add(EmpcStorageInfoHelper.totalSlotsComponent(chest));
         }
 
         @Override

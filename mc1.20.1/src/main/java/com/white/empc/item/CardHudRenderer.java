@@ -34,18 +34,20 @@ public class CardHudRenderer {
     private static final int FULL_BRIGHT = 15728880;
 
     // 常時HUD
-    private static Component currentText = Component.empty();
+    private static List<Component> currentLines = List.of();
 
     // モード切替ポップアップ
     private static Component popupText = Component.empty();
     private static ChatFormatting popupFormatting = ChatFormatting.WHITE;
     private static long popupStartMillis = 0L;
-    private static boolean hasPreviousMode = false;
+    private static boolean hasPreviousCardState = false;
     private static boolean previousRemoveMode = false;
+    private static ChestLinkStorageMode previousStorageMode = ChestLinkStorageMode.STORAGE;
 
     // ===== 表示位置 =====
     private static final int HUD_BOTTOM_MARGIN = 104;
     private static final int MODE_POPUP_BOTTOM_MARGIN = 122;
+    private static final int HUD_LINE_SPACING = 12;
 
     // ===== ポップアップ時間 =====
     private static final long POPUP_TOTAL_TIME = 1600L;
@@ -71,19 +73,25 @@ public class CardHudRenderer {
             stack = off;
         }
 
-        Component newText = Component.empty();
+        List<Component> newLines = List.of();
         boolean currentRemoveMode = false;
+        ChestLinkStorageMode currentStorageMode = ChestLinkStorageMode.STORAGE;
         boolean hasValidCardData = false;
+        boolean hasHeldCard = !stack.isEmpty();
 
-        if (!stack.isEmpty() && stack.hasTag()) {
+        if (!stack.isEmpty()) {
+            currentRemoveMode = ChestLinkCardDataHelper.isRemoveMode(stack);
+            currentStorageMode = ChestLinkCardDataHelper.getStorageMode(stack);
+        }
+
+        if (stack.hasTag()) {
             CompoundTag tag = stack.getTag();
 
             if (tag != null && tag.contains(ChestLinkCardDataHelper.CONTROLLER_POS_TAG)) {
                 hasValidCardData = true;
 
                 Level level = player.level();
-                boolean isRemoveMode = tag.getBoolean("RemoveMode");
-                currentRemoveMode = isRemoveMode;
+                boolean isRemoveMode = currentRemoveMode;
 
                 BlockPos pos = NbtUtils.readBlockPos(tag.getCompound(ChestLinkCardDataHelper.CONTROLLER_POS_TAG));
 
@@ -103,6 +111,8 @@ public class CardHudRenderer {
                     MutableComponent modeText = Component.translatable(
                             isRemoveMode ? "hud.empc.mode_remove" : "hud.empc.mode_add"
                     ).withStyle(isRemoveMode ? ChatFormatting.GOLD : ChatFormatting.AQUA);
+                    MutableComponent storageModeText = Component.translatable(currentStorageMode.getHudTranslationKey())
+                            .withStyle(currentStorageMode.getFormatting());
 
                     MutableComponent posText = ChestControllerInfoHelper.controllerPosComponent(pos).copy();
 
@@ -110,26 +120,36 @@ public class CardHudRenderer {
                             ? ChestControllerInfoHelper.linkedCountComponent(linkedCount).copy()
                             : ChestControllerInfoHelper.linkedCountUnknownComponent().copy();
 
-                    newText = modeText.copy().append(posText).append(linkText);
+                    Component modeLine = modeText.copy()
+                            .append(Component.literal(" "))
+                            .append(storageModeText);
+                    Component infoLine = posText.copy().append(linkText);
+                    newLines = List.of(modeLine, infoLine);
                 }
             }
         }
 
-        currentText = newText;
+        currentLines = newLines;
 
         // モード切替検知
-        if (hasValidCardData) {
-            if (hasPreviousMode && previousRemoveMode != currentRemoveMode) {
+        if (hasHeldCard) {
+            if (hasPreviousCardState && previousRemoveMode != currentRemoveMode) {
                 showPopup(
                         Component.translatable(currentRemoveMode ? "hud.empc.mode_remove_plain" : "hud.empc.mode_add_plain"),
                         currentRemoveMode ? ChatFormatting.GOLD : ChatFormatting.AQUA
                 );
+            } else if (hasPreviousCardState && previousStorageMode != currentStorageMode) {
+                showPopup(
+                        Component.translatable(currentStorageMode.getHudPlainTranslationKey()),
+                        currentStorageMode.getFormatting()
+                );
             }
 
             previousRemoveMode = currentRemoveMode;
-            hasPreviousMode = true;
+            previousStorageMode = currentStorageMode;
+            hasPreviousCardState = true;
         } else {
-            hasPreviousMode = false;
+            hasPreviousCardState = false;
         }
 
         GuiGraphics guiGraphics = event.getGuiGraphics();
@@ -155,13 +175,19 @@ public class CardHudRenderer {
     }
 
     private static void renderMainHud(List<DelayedString> delayedDraws, PoseStack poseStack, Minecraft mc, int screenWidth, int screenHeight) {
-        if (currentText.getString().isEmpty()) return;
+        if (currentLines.isEmpty()) return;
 
-        int textWidth = mc.font.width(currentText);
-        int x = screenWidth / 2 - textWidth / 2;
         int y = screenHeight - HUD_BOTTOM_MARGIN;
+        for (int i = 0; i < currentLines.size(); i++) {
+            Component line = currentLines.get(i);
+            if (line.getString().isEmpty()) {
+                continue;
+            }
 
-        delayedDraws.add(new DelayedString(poseStack, currentText, x, y, 0xFFFFFFFF, false));
+            int textWidth = mc.font.width(line);
+            int x = screenWidth / 2 - textWidth / 2;
+            delayedDraws.add(new DelayedString(poseStack, line, x, y + (i * HUD_LINE_SPACING), 0xFFFFFFFF, false));
+        }
     }
 
     private static void showPopup(Component text, ChatFormatting formatting) {
@@ -192,6 +218,8 @@ public class CardHudRenderer {
         int baseRgb = switch (popupFormatting) {
             case GOLD -> 0xFFAA00;
             case AQUA -> 0x55FFFF;
+            case LIGHT_PURPLE -> 0xFF55FF;
+            case GREEN -> 0x55FF55;
             default -> 0xFFFFFF;
         };
         int color = (alpha << 24) | baseRgb;

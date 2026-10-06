@@ -1,7 +1,7 @@
 package com.white.empc.network;
 
+import com.white.empc.item.ChestLinkCardDataHelper;
 import com.white.empc.item.ChestLinkCardItem;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -33,9 +33,8 @@ public class ToggleLinkCardModePacket {
                 return;
             }
 
-            CompoundTag tag = stack.getOrCreateTag();
-            boolean isRemoveMode = tag.getBoolean("RemoveMode");
-            tag.putBoolean("RemoveMode", !isRemoveMode);
+            boolean isRemoveMode = ChestLinkCardDataHelper.isRemoveMode(stack);
+            ChestLinkCardDataHelper.setRemoveMode(stack, !isRemoveMode);
         });
         context.setPacketHandled(true);
         return true;

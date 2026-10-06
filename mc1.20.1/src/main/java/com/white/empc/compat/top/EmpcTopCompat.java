@@ -1,8 +1,10 @@
 package com.white.empc.compat.top;
 
 import com.white.empc.EmpcMod;
+import com.white.empc.block.entity.AbstractEmpcEntity;
 import com.white.empc.block.entity.ChestControllerEntity;
 import com.white.empc.block.entity.ChestControllerInfoHelper;
+import com.white.empc.block.entity.EmpcStorageInfoHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.Level;
@@ -72,13 +74,21 @@ public final class EmpcTopCompat {
             }
 
             BlockEntity blockEntity = level.getBlockEntity(pos);
-            if (!(blockEntity instanceof ChestControllerEntity controller)) {
+            if (blockEntity instanceof ChestControllerEntity controller) {
+                Object probeInfo = args[1];
+                appendLine(probeInfo, ChestControllerInfoHelper.controllerPosComponent(pos));
+                appendLine(probeInfo, ChestControllerInfoHelper.linkedCountComponent(controller.getLinkedChests().size()));
+                return;
+            }
+            if (!(blockEntity instanceof AbstractEmpcEntity chest)) {
                 return;
             }
 
             Object probeInfo = args[1];
-            appendLine(probeInfo, ChestControllerInfoHelper.controllerPosComponent(pos));
-            appendLine(probeInfo, ChestControllerInfoHelper.linkedCountComponent(controller.getLinkedChests().size()));
+            appendLine(probeInfo, EmpcStorageInfoHelper.usageComponent(chest));
+            appendLine(probeInfo, EmpcStorageInfoHelper.usedSlotsComponent(chest));
+            appendLine(probeInfo, EmpcStorageInfoHelper.emptySlotsComponent(chest));
+            appendLine(probeInfo, EmpcStorageInfoHelper.totalSlotsComponent(chest));
         }
 
         private void appendLine(Object probeInfo, Component component) throws ReflectiveOperationException {

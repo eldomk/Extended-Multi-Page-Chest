@@ -2,6 +2,7 @@ package com.white.empc.client;
 
 import com.white.empc.EmpcMod;
 import com.white.empc.item.ChestLinkCardItem;
+import com.white.empc.network.CycleLinkCardStorageModePacket;
 import com.white.empc.network.EmpcNetwork;
 import com.white.empc.network.ToggleLinkCardModePacket;
 import net.minecraft.client.Minecraft;
@@ -52,7 +53,36 @@ public class ChestLinkCardClientEvents {
         }
 
         attackHeldWithCard = true;
+        Player player = Minecraft.getInstance().player;
+        if (player == null) {
+            return;
+        }
+
+        ItemStack stack = player.getMainHandItem();
+        if (!ChestLinkCardItem.hasLinkedController(stack, player.level())) {
+            ChestLinkCardItem.showMissingControllerMessage(player);
+            return;
+        }
+
         EmpcNetwork.CHANNEL.sendToServer(new ToggleLinkCardModePacket());
+    }
+
+    @SubscribeEvent
+    public static void onMouseScroll(InputEvent.MouseScrollingEvent event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        Player player = minecraft.player;
+        if (player == null || minecraft.screen != null) {
+            return;
+        }
+        if (!player.isShiftKeyDown() || !isMainHandLinkCard(player)) {
+            return;
+        }
+        if (event.getScrollDelta() == 0.0D) {
+            return;
+        }
+
+        EmpcNetwork.CHANNEL.sendToServer(new CycleLinkCardStorageModePacket(event.getScrollDelta() > 0.0D));
+        event.setCanceled(true);
     }
 
     private static boolean isMainHandLinkCard(Player player) {

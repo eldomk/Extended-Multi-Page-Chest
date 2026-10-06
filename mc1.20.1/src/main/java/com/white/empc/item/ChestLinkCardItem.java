@@ -31,7 +31,14 @@ public class ChestLinkCardItem extends Item {
 
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
-        return InteractionResultHolder.pass(player.getItemInHand(hand));
+        ItemStack stack = player.getItemInHand(hand);
+        if (!hasLinkedController(stack, level)) {
+            if (level.isClientSide) {
+                showMissingControllerMessage(player);
+            }
+            return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+        }
+        return InteractionResultHolder.pass(stack);
     }
 
     @Override
@@ -107,7 +114,8 @@ public class ChestLinkCardItem extends Item {
                 BlockEntity controllerBe = level.getBlockEntity(controllerPos);
 
                 if (controllerBe instanceof ChestControllerEntity controller) {
-                    boolean isRemoveMode = tag.getBoolean("RemoveMode");
+                    boolean isRemoveMode = ChestLinkCardDataHelper.isRemoveMode(stack);
+                    ChestLinkStorageMode storageMode = ChestLinkCardDataHelper.getStorageMode(stack);
 
                     if (isRemoveMode) {
                         if (controller.removeLinkedChest(pos)) {
@@ -130,11 +138,15 @@ public class ChestLinkCardItem extends Item {
                             return InteractionResult.FAIL;
                         }
 
-                        ChestControllerEntity.LinkResult result = controller.addLinkedChest(pos);
+                        ChestControllerEntity.LinkResult result = controller.addLinkedChest(pos, storageMode);
 
                         switch (result) {
                             case ADDED -> player.displayClientMessage(
-                                    Component.translatable("message.empc.chest_linked").withStyle(ChatFormatting.AQUA),
+                                    Component.translatable(storageMode.getLinkedMessageTranslationKey()).withStyle(storageMode.getFormatting()),
+                                    true
+                            );
+                            case MODE_UPDATED -> player.displayClientMessage(
+                                    Component.translatable(storageMode.getUpdatedMessageTranslationKey()).withStyle(storageMode.getFormatting()),
                                     true
                             );
                             case ALREADY_LINKED -> player.displayClientMessage(
@@ -171,6 +183,20 @@ public class ChestLinkCardItem extends Item {
         return InteractionResult.PASS;
     }
 
+    public static boolean hasLinkedController(ItemStack stack, @Nullable Level level) {
+        if (!ChestLinkCardDataHelper.hasControllerData(stack)) {
+            return false;
+        }
+        return level == null || !ChestLinkCardDataHelper.isKnownInvalidInLevel(stack, level);
+    }
+
+    public static void showMissingControllerMessage(Player player) {
+        player.displayClientMessage(
+                Component.translatable("message.empc.card_not_linked").withStyle(ChatFormatting.RED),
+                true
+        );
+    }
+
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
         CompoundTag tag = stack.getTag();
@@ -182,13 +208,18 @@ public class ChestLinkCardItem extends Item {
 
         if (tag != null && tag.contains(ChestLinkCardDataHelper.CONTROLLER_POS_TAG)) {
             BlockPos pos = NbtUtils.readBlockPos(tag.getCompound(ChestLinkCardDataHelper.CONTROLLER_POS_TAG));
-            boolean isRemoveMode = tag.getBoolean("RemoveMode");
+            boolean isRemoveMode = ChestLinkCardDataHelper.isRemoveMode(stack);
+            ChestLinkStorageMode storageMode = ChestLinkCardDataHelper.getStorageMode(stack);
 
             tooltip.add(
                     (isRemoveMode
                             ? Component.translatable("tooltip.empc.mode_remove")
                             : Component.translatable("tooltip.empc.mode_add"))
                             .withStyle(isRemoveMode ? ChatFormatting.GOLD : ChatFormatting.AQUA)
+            );
+            tooltip.add(
+                    Component.translatable(storageMode.getTooltipTranslationKey())
+                            .withStyle(storageMode.getFormatting())
             );
 
             tooltip.add(

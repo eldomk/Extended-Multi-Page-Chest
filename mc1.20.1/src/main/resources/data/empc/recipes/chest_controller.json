@@ -7,10 +7,10 @@
   ],
   "key": {
     "Q": { "item": "minecraft:quartz_block" },
-    "E": { "item": "minecraft:ender_pearl" },
+    "E": { "item": "minecraft:end_crystal" },
     "R": { "item": "minecraft:comparator" },
     "C": { "item": "empc:chest_link_card" },
-    "D": { "item": "minecraft:diamond" }
+    "D": { "item": "minecraft:diamond_block" }
   },
   "result": { "item": "empc:chest_controller", "count": 1 }
 }

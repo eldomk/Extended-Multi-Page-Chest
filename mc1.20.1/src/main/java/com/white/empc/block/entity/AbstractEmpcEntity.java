@@ -3,6 +3,7 @@ package com.white.empc.block.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
@@ -23,6 +24,9 @@ public abstract class AbstractEmpcEntity extends BaseContainerBlockEntity {
     public static final int SLOTS_PER_PAGE = 117;
     public static final int GUI_ROWS = 9;
     public static final int GUI_COLS = 13;
+    private static final String INVENTORY_TAG = "Inventory";
+    private static final String USED_SLOTS_TAG = "UsedSlots";
+    private static final long USAGE_SYNC_INTERVAL = 10L;
 
     // ★Rendererが探していたアニメーション用変数
     public float lidAngle = 0.0F;
@@ -31,14 +35,21 @@ public abstract class AbstractEmpcEntity extends BaseContainerBlockEntity {
 
     private final ItemStackHandler itemHandler;
     private final LazyOptional<IItemHandler> handler;
+    private final boolean[] occupiedSlots;
+    private int usedSlotCount;
+    private int syncedUsedSlotCount;
+    private boolean usageInfoDirty;
 
     public abstract int getMaxPages();
 
     protected AbstractEmpcEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
+        int totalSlots = SLOTS_PER_PAGE * getMaxPages();
+        this.occupiedSlots = new boolean[totalSlots];
         this.itemHandler = new ItemStackHandler(SLOTS_PER_PAGE * getMaxPages()) {
             @Override
             protected void onContentsChanged(int slot) {
+                updateUsageForSlot(slot);
                 setChanged();
             }
         };
@@ -51,6 +62,29 @@ public abstract class AbstractEmpcEntity extends BaseContainerBlockEntity {
 
     public ItemStackHandler getItemHandler() {
         return itemHandler;
+    }
+
+    public int getTotalSlotCount() {
+        return itemHandler.getSlots();
+    }
+
+    public int getUsedSlotCount() {
+        if (this.level != null && this.level.isClientSide) {
+            return syncedUsedSlotCount;
+        }
+        return usedSlotCount;
+    }
+
+    public int getEmptySlotCount() {
+        return Math.max(0, getTotalSlotCount() - getUsedSlotCount());
+    }
+
+    public int getUsagePercent() {
+        int total = getTotalSlotCount();
+        if (total <= 0) {
+            return 0;
+        }
+        return (getUsedSlotCount() * 100) / total;
     }
 
     // --- Container の必須メソッド実装 ---
@@ -109,13 +143,44 @@ public abstract class AbstractEmpcEntity extends BaseContainerBlockEntity {
     @Override
     public void load(CompoundTag pTag) {
         super.load(pTag);
-        itemHandler.deserializeNBT(pTag.getCompound("Inventory"));
+        boolean hasInventory = pTag.contains(INVENTORY_TAG);
+        if (hasInventory) {
+            itemHandler.deserializeNBT(pTag.getCompound(INVENTORY_TAG));
+            rebuildUsageSnapshot();
+        }
+        if (!hasInventory && pTag.contains(USED_SLOTS_TAG)) {
+            usedSlotCount = pTag.getInt(USED_SLOTS_TAG);
+            syncedUsedSlotCount = usedSlotCount;
+        }
     }
 
     @Override
     protected void saveAdditional(CompoundTag pTag) {
         super.saveAdditional(pTag);
-        pTag.put("Inventory", itemHandler.serializeNBT());
+        pTag.put(INVENTORY_TAG, itemHandler.serializeNBT());
+        pTag.putInt(USED_SLOTS_TAG, usedSlotCount);
+    }
+
+    @Override
+    public CompoundTag getUpdateTag() {
+        return createUsageSyncTag();
+    }
+
+    @Override
+    public void handleUpdateTag(CompoundTag tag) {
+        super.handleUpdateTag(tag);
+        applyUsageSyncTag(tag);
+    }
+
+    @Override
+    public @Nullable ClientboundBlockEntityDataPacket getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    @Override
+    public void onDataPacket(net.minecraft.network.Connection net, ClientboundBlockEntityDataPacket pkt) {
+        super.onDataPacket(net, pkt);
+        applyUsageSyncTag(pkt.getTag());
     }
 
     @Override
@@ -171,5 +236,54 @@ public abstract class AbstractEmpcEntity extends BaseContainerBlockEntity {
             entity.lidAngle -= 0.1F;
         }
         entity.lidAngle = Math.max(0.0F, Math.min(1.0F, entity.lidAngle));
+
+        if (!level.isClientSide && entity.usageInfoDirty && level.getGameTime() % USAGE_SYNC_INTERVAL == 0L) {
+            entity.usageInfoDirty = false;
+            level.sendBlockUpdated(pos, state, state, 2);
+        }
+    }
+
+    private void updateUsageForSlot(int slot) {
+        if (slot < 0 || slot >= occupiedSlots.length) {
+            return;
+        }
+
+        boolean occupied = !itemHandler.getStackInSlot(slot).isEmpty();
+        if (occupiedSlots[slot] == occupied) {
+            return;
+        }
+
+        occupiedSlots[slot] = occupied;
+        usedSlotCount += occupied ? 1 : -1;
+        usageInfoDirty = true;
+    }
+
+    private void rebuildUsageSnapshot() {
+        usedSlotCount = 0;
+        for (int slot = 0; slot < occupiedSlots.length; slot++) {
+            boolean occupied = !itemHandler.getStackInSlot(slot).isEmpty();
+            occupiedSlots[slot] = occupied;
+            if (occupied) {
+                usedSlotCount++;
+            }
+        }
+        syncedUsedSlotCount = usedSlotCount;
+        usageInfoDirty = true;
+    }
+
+    private CompoundTag createUsageSyncTag() {
+        CompoundTag tag = new CompoundTag();
+        tag.putInt(USED_SLOTS_TAG, usedSlotCount);
+        return tag;
+    }
+
+    private void applyUsageSyncTag(@Nullable CompoundTag tag) {
+        if (tag == null || !tag.contains(USED_SLOTS_TAG)) {
+            return;
+        }
+        syncedUsedSlotCount = tag.getInt(USED_SLOTS_TAG);
+        if (this.level == null || !this.level.isClientSide) {
+            usedSlotCount = syncedUsedSlotCount;
+        }
     }
 }
