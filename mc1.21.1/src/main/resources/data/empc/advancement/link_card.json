@@ -1,0 +1,35 @@
+{
+  "parent": "empc:first_step",
+  "display": {
+    "icon": {
+      "id": "empc:chest_link_card"
+    },
+    "title": {
+      "translate": "advancement.empc.chest_link_card.title"
+    },
+    "description": {
+      "translate": "advancement.empc.chest_link_card.desc"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "has_card": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "empc:chest_link_card"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_card"
+    ]
+  ]
+}

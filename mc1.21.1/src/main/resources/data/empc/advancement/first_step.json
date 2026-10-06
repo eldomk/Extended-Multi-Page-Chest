@@ -1,0 +1,35 @@
+{
+  "display": {
+    "icon": {
+      "id": "empc:multi_page_core_chest"
+    },
+    "title": {
+      "translate": "advancement.empc.first_step.title"
+    },
+    "description": {
+      "translate": "advancement.empc.first_step.desc"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false,
+    "background": "minecraft:textures/block/smooth_stone.png"
+  },
+  "criteria": {
+    "has_chest": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "empc:multi_page_core_chest"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_chest"
+    ]
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "empc:block/chest_controller" },
+    "facing=south": { "model": "empc:block/chest_controller", "y": 180 },
+    "facing=west":  { "model": "empc:block/chest_controller", "y": 270 },
+    "facing=east":  { "model": "empc:block/chest_controller", "y": 90 }
+  }
+}

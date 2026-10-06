@@ -1,0 +1,10 @@
+Extended Multi Page Chest
+Copyright (c) 2026 White
+All Rights Reserved.
+
+The source code, textures and other assets of this mod may not be copied,
+modified or redistributed without the prior written permission of the author.
+
+Files that originate from the NeoForged MDK template (Gradle build scripts,
+Gradle wrapper and similar build tooling) remain under the MIT License of the
+NeoForged project. See TEMPLATE_LICENSE.txt for that license text.

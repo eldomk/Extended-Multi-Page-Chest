@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "BBB",
+    "CDC",
+    "BBB"
+  ],
+  "key": {
+    "B": {
+      "item": "minecraft:emerald_block"
+    },
+    "C": {
+      "item": "empc:diamond_multi_page_chest"
+    },
+    "D": {
+      "item": "minecraft:netherite_block"
+    }
+  },
+  "result": {
+    "id": "empc:emerald_multi_page_chest",
+    "count": 1
+  }
+}
