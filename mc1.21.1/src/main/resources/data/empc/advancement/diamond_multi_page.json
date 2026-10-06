@@ -1,0 +1,35 @@
+{
+  "parent": "empc:gold_multi_page",
+  "display": {
+    "icon": {
+      "id": "empc:diamond_multi_page_chest"
+    },
+    "title": {
+      "translate": "advancement.empc.diamond_multi_page.title"
+    },
+    "description": {
+      "translate": "advancement.empc.diamond_multi_page.desc"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "has_chest": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "empc:diamond_multi_page_chest"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_chest"
+    ]
+  ]
+}

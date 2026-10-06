@@ -1,0 +1,12 @@
+{
+  "replace": false,
+  "values": [
+    "empc:multi_page_core_chest",
+    "empc:iron_multi_page_chest",
+    "empc:gold_multi_page_chest",
+    "empc:diamond_multi_page_chest",
+    "empc:emerald_multi_page_chest",
+    "empc:netherite_multi_page_chest",
+    "empc:chest_controller"
+  ]
+}
